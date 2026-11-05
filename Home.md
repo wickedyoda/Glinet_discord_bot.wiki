@@ -39,7 +39,8 @@ Core capabilities:
 - I need full command list and access restrictions:
   - [Command Reference](Command-Reference)
 - I need onboarding/access role setup:
-  - [Role Access and Invites](Role-Access-and-Invites)
+  - [Join With an Invite Code](Join-With-Invite-Code) (member guide)
+  - [Role Access and Invites](Role-Access-and-Invites) (admin guide)
 - I need moderation/logging operations:
   - [Moderation and Logs](Moderation-and-Logs)
 - I need web GUI administration details:
@@ -55,6 +56,7 @@ Core capabilities:
 ## Feature Pages
 
 - [Role Access and Invites](Role-Access-and-Invites)
+- [Join With an Invite Code](Join-With-Invite-Code)
 - [Bulk CSV Role Assignment](Bulk-CSV-Role-Assignment)
 - [Tag Responses](Tag-Responses)
 - [Search and Docs](Search-and-Docs)
