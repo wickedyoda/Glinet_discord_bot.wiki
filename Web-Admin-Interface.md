@@ -1,7 +1,7 @@
 # Web Admin Interface
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/wickedyoda/Glinet_discord_bot/main/assets/images/glinet-bot-full.png" alt="GL.iNet Bot Full Logo" width="320" />
+  <img src="../assets/images/glinet-bot-full.png" alt="GL.iNet Bot Full Logo" width="320" />
 </p>
 
 Password-protected admin UI for runtime bot and policy management.
@@ -16,7 +16,7 @@ Password-protected admin UI for runtime bot and policy management.
 - Login uses email + password (web-only account model)
 - Optional "Keep me signed in" extends session to 5 days on device
 - Inactivity timeout is configurable: `5`, `10`, `15`, `20`, `30`, `45`, `60`, `90`, or `120` minutes
-- Theme options in header: `Light` and `Black`
+- Theme options in header: `Light`, `Black`, `Forest`, `Ember`, and `Ice`
 
 Security controls include:
 
@@ -24,6 +24,18 @@ Security controls include:
 - CSRF enforcement
 - Same-origin POST checks
 - Strict cookie settings and browser hardening headers
+
+## Health Endpoints
+
+The web service exposes two unauthenticated runtime endpoints:
+
+- `/healthz`
+  - confirms the web process is alive
+- `/readyz`
+  - confirms the Discord bot runtime is ready
+  - returns HTTP `503` until the bot loop is running and the client is ready
+
+Use `/readyz` for Docker healthchecks and external uptime monitors when you want to know whether the bot is actually usable, not just whether Flask is listening.
 
 ## User and Identity Fields
 
@@ -34,7 +46,7 @@ Each web user includes:
 - First name
 - Last name
 - Display name (shown in GUI)
-- Role (`Admin`, `Read-only`, `Glinet-Read-Only`, or `Glinet-RW`)
+- Role (`Admin`, `Read-only`, `Guild Admin`, `Glinet-Read-Only`, or `Glinet-RW`)
 - Password age metadata (90-day rotation enforcement)
 
 User self-service capabilities:
@@ -49,12 +61,27 @@ Admin-only user management capabilities:
 - Delete users
 - Promote/demote admin users
 - Reset user credentials as needed
+- Create, edit, and delete guild groups used by `Guild Admin`
 
 Read-only capabilities:
 
 - Can sign in and navigate all admin pages
 - Can view all settings/options/data exposed by the web GUI
 - Cannot apply management/configuration changes (save/update/delete/restart actions are blocked server-side)
+
+`Guild Admin` capabilities:
+
+- Can sign in and see only the Discord servers included in their assigned guild groups
+- Can select and manage only those assigned servers
+- Can save guild-scoped settings/pages for allowed servers, including:
+  - command permissions
+  - guild settings
+  - Reddit/YouTube/LinkedIn/Beta subscriptions
+  - service monitors
+  - tag responses
+  - bot nickname on the selected server
+- Can manage their own `/admin/account` page
+- Cannot access global settings, logs, documentation, user management, or servers outside their assigned guild groups
 
 `Glinet-Read-Only` capabilities:
 
@@ -105,15 +132,19 @@ UI forms include show/hide password toggles and validation feedback.
 ## Command Permissions
 
 - `/admin/command-permissions` manages command access per selected guild.
-- Available modes:
+- Each command has an `Enabled` checkbox.
+  - unchecked: command is disabled for that guild
+  - checked: command is enabled and follows the selected access mode
+- Available modes for enabled commands:
   - `Default rule`: follow the bot's built-in default access policy for that command
   - `Public`: allow any guild member
-  - `Disabled`: turn the command off for that guild
   - `Custom roles`: restrict the command to one or more selected roles
 - Custom-role mode requires at least one role ID or selected role.
 - Reddit feed management page lets admins map subreddits to Discord text channels and set the polling interval from a dropdown.
+- Service monitors page lets admins manage direct website/API outage checks and Uptime Kuma alerting without editing raw JSON.
 - LinkedIn profile management page lets admins map public LinkedIn profiles to Discord text channels for new-post notifications.
 - GL.iNet beta program page lets admins map the public GL.iNet beta-testing page to Discord text channels for added/removed program notifications.
+- Role access page lets admins review invite/code/role mappings, pause or disable them individually, and manually restore a mapping with an existing Discord invite.
 - Tag responses and guild settings pages now follow the selected server context instead of using one global mapping.
 - Member activity page shows top-20 member activity windows for the selected server.
 - Member activity exports are generated for the selected server only and match the currently retained 90-day dataset.
@@ -127,17 +158,92 @@ UI forms include show/hide password toggles and validation feedback.
 - Lists every Discord server the bot can currently access
 - Sets the active server context used by guild-scoped admin pages
 - Admin users can remove the bot from a server directly from this page using the per-server `Remove Bot` action
+- `Guild Admin` users stay on this page and only see the servers included in their assigned guild groups
 - `Glinet-Read-Only` and `Glinet-RW` users do not stay here; they are redirected to `/admin/dashboard` using the primary guild
 
 ### `/admin/dashboard`
 
 - Server dashboard overview
-- Quick links to settings, users, moderation tooling, and logs-related actions for the selected server
-- Includes a `Command Status` table for the selected server
-- Lists each command with:
+- Grouped sections for core controls, community tools, notification feeds, and runtime operations
+- Quick Notes panel includes:
+  - direct links for the most common admin path
+  - clickable recently visited page links for the current web session
+- Links to the dedicated `Command Status`, `Guild Settings`, feed pages, logs, docs, and account areas for the selected server
+
+### `/admin/command-status`
+
+- Scoped to the selected server
+- Dedicated quick-toggle page for command enable/disable state
+- Shows each command with:
   - effective access level (`Public`, `Mod Only`, `Named Roles`, `Custom Roles`, or `Disabled`)
   - current enabled/disabled state
 - Uses the same guild-scoped command-permissions data the bot enforces at runtime
+- Intended for fast on/off control without opening the deeper permissions editor
+
+### `/admin/service-monitors`
+
+- Scoped to the selected server
+- Dedicated monitor-management page for:
+  - direct website/API checks
+  - Uptime Kuma public-page alerting
+  - Uptime Kuma authenticated-instance alerting
+  - Uptime Kuma import into direct checks
+- Direct monitor management supports:
+  - add
+  - edit
+  - delete
+  - bulk-add preset for the standard GL.iNet domain set
+  - quick-add preset for `https://status.tailscale.com/`
+  - per-target Discord channel
+  - request method (`GET` or `HEAD`)
+  - expected HTTP status
+  - optional required response text
+  - per-target request timeout
+- Direct monitor recheck interval is configured once for the direct-monitor loop
+- Uptime Kuma watcher management supports:
+  - enable/disable
+  - alert enable/disable
+  - public status page URL
+  - authenticated instance URL
+  - API key storage and clearing
+  - Discord notify channel
+  - TLS verification toggle
+  - recheck interval
+  - request timeout
+- Import supports both:
+  - public status pages
+  - authenticated Kuma instances through the metrics endpoint
+- The GL.iNet bulk preset currently adds and deduplicates direct checks for:
+  - `gl-inet.com`
+  - `gl-inet.cn`
+  - `gl-inet.net`
+  - `fw.gl-inet.com`
+  - `dl.gl-inet.com`
+  - `dev.gl-inet.com`
+  - `glinet.io`
+  - `goodcloud.xyz`
+  - `remotetohome.io`
+  - `glddns.com`
+  - `docs.gl-inet.com`
+  - `forum.gl-inet.com`
+  - `astrowarp.net`
+  - `docs.astrowarp.net`
+  - `glinet.biz`
+  - `glinet.ai`
+  - `glinet.hk`
+- Import converts monitors with public HTTP(S) URLs into direct service-monitor entries
+- Monitors that do not expose a usable public URL stay covered by the Uptime Kuma watcher instead of the direct monitor list
+
+### `/admin/users`
+
+- Admin-only user management page
+- Supports:
+  - create, edit, and delete web users
+  - password resets
+  - role changes
+  - guild group creation/edit/delete
+- Guild groups are reusable named sets of Discord servers
+- Assign one or more guild groups to a `Guild Admin` user to limit that account to those servers only
 
 ### `/admin/guild-settings`
 
@@ -146,6 +252,11 @@ UI forms include show/hide password toggles and validation feedback.
   - bot log channel
   - moderation log channel
   - firmware notify channel
+  - firmware monitor enabled/disabled
+  - Reddit feed monitor enabled/disabled
+  - YouTube notifications enabled/disabled
+  - LinkedIn notifications enabled/disabled
+  - beta program notifications enabled/disabled
   - self-assign access role
   - welcome channel
   - welcome channel message
@@ -153,7 +264,11 @@ UI forms include show/hide password toggles and validation feedback.
   - welcome DM message
   - uploaded welcome image
   - image attachment enable/disable for channel and DM
-- Blank values fall back to the global runtime environment settings
+- Bot log, moderation log, and firmware notification channels can be set here per guild
+- Monitor feature flags can also be overridden here per guild
+- These values override the global defaults configured in `/admin/settings`
+- If a guild-level channel is left unset, the bot falls back to the corresponding global channel setting
+- If a per-guild feature override is left unset, the bot falls back to the corresponding global feature toggle
 
 Welcome-message placeholders:
 
@@ -183,6 +298,10 @@ Notes:
 - Supported image formats: `PNG`, `JPG`, `JPEG`, `WEBP`, `GIF`
 - Upload size follows the configured web avatar upload limit (`WEB_AVATAR_MAX_UPLOAD_BYTES`; default `2097152` bytes / `2048 KiB`)
 - Welcome images must be between `64x64` and `4096x4096`
+- Per-guild monitor overrides use two controls:
+  - `Override global setting`
+  - `Enabled for this guild`
+- If `Override global setting` is unchecked, the selected server follows the global setting from `/admin/settings`
 - The page shows current uploaded image metadata:
   - filename
   - media type
@@ -190,14 +309,80 @@ Notes:
   - width x height
 - Recommended welcome image layout is landscape artwork around `1200x675` for clearer preview sizing inside Discord
 
+### `/admin/role-access`
+
+- Scoped to the selected server
+- Shows each stored role-access mapping with:
+  - 6-digit code
+  - invite link
+  - invite code
+  - target role
+  - current status
+- Quick actions:
+  - `Activate`
+  - `Pause`
+  - `Disable`
+- Manual restore/add form lets admins enter:
+  - 6-digit code
+  - existing Discord invite URL or invite code
+  - target role
+  - initial status
+- Paused and disabled entries stop working for both:
+  - join-by-invite role assignment
+  - `/enter_role`
+
+### `/admin/reaction-roles`
+
+- Scoped to the selected server
+- **Post New Reaction Role Message (Interactive Builder):**
+  - Choose a target Discord text channel from the dropdown.
+  - Enter custom message text or announcement instructions (e.g., *"React to this message to claim your roles:"*).
+  - Connect up to 8 emoji & role pairings in a single post (supports Unicode emojis and custom Discord emojis like `<:name:id>`).
+  - Upon submission, the bot automatically sends the message to the target channel, adds the specified reaction emojis to the message, and registers the active mappings in SQLite.
+- **Active Reaction Role Mappings Table:**
+  - View all active, paused, or disabled reaction role mappings for the server.
+  - Shows channel, message ID, emoji, assigned role, and creation/update timestamps.
+  - Quick action controls to `Activate`, `Pause`, or `Delete` individual mappings.
+- **Manual Add / Update by Message ID:**
+  - Connect an emoji and role to any pre-existing Discord message by supplying its message ID.
+- **Runtime Handling:**
+  - When members click an emoji reaction on the message, the bot's `on_raw_reaction_add` event automatically grants the assigned role.
+  - When members remove their reaction, the `on_raw_reaction_remove` event automatically removes the role.
+
 ### `/admin/settings`
 
 - Global environment-backed settings editor
 - Live dropdowns for known channel and role fields load from the currently selected server
 - Managed-guild allowlist and utility integration settings
+- Global feature toggles for:
+  - firmware monitor
+  - Reddit feed monitor
+  - YouTube monitor
+  - LinkedIn monitor
+  - GL.iNet beta program monitor
+- Disabling a monitor stops polling/posting but keeps its saved subscriptions and web pages available
 - Web-session/security settings
 - Auto-logout selection (`5`, `10`, `15`, `20`, `30`, `45`, `60`, `90`, `120` minutes)
 - Writes to `WEB_ENV_FILE`, which should point to a writable path such as `${DATA_DIR}/web-settings.env`
+- Service-monitor and Uptime Kuma fields still appear here as raw environment values, but `/admin/service-monitors` is the preferred page for normal monitor management
+
+### Feed and Profile Watchers
+
+- `/admin/reddit-feeds`
+  - Add subreddit-to-channel mappings
+  - Edit existing subreddit or destination channel without deleting the row
+  - Enable/disable or delete existing mappings
+  - Editing a subreddit resets that feed's seen-post baseline so old posts are not reposted
+- `/admin/youtube`
+  - Add YouTube channel subscriptions
+  - Edit an existing source URL or destination channel in place
+  - Delete existing subscriptions
+  - Editing reseeds the subscription from the current latest upload so old uploads are not replayed
+- `/admin/linkedin`
+  - Add LinkedIn profile subscriptions
+  - Edit an existing profile URL or destination channel in place
+  - Delete existing subscriptions
+  - Editing reseeds the subscription from the current latest public post so old posts are not replayed
 
 ### `/status/everything` (Public Read-Only Status)
 
@@ -210,14 +395,17 @@ Notes:
 
 ### `/admin/logs` (Login Required)
 
-- Log viewer with dropdown selection (`bot.log`, `bot_log.log`, `container_errors.log`, `web_gui_audit.log`, `web_probe.log`)
+- Log viewer with dropdown selection (`bot.log`, `bot_log.log`, `container_errors.log`, `web_gui_audit.log`)
 - Refresh button plus auto-refresh interval dropdown (`1`, `5`, `10`, `30`, `60`, `120` seconds)
+- `Export All Logs` downloads a single ZIP archive containing the available runtime logs plus a manifest file
+- Log timestamps in the GUI are rendered in readable UTC format
 - Requires web GUI login
 
 ### `/admin/actions`
 
 - Scoped to the selected server
 - Read-only activity history for moderation actions and server-event log writes
+- Timestamps are rendered in readable UTC format
 - Useful for reviewing what the bot did without reading raw log files
 
 ### `/admin/account`
@@ -239,6 +427,7 @@ Notes:
   - message count
   - active day count
   - last seen timestamp
+- Timestamps are rendered in readable UTC format
 - Export option at the bottom of the page downloads a compressed ZIP archive for the selected server
 - Export respects the selected server context; there is no cross-guild combined export
 - Export includes:
@@ -246,6 +435,7 @@ Notes:
   - raw member activity summary CSV
   - raw hourly activity CSV
   - JSON summary manifest
+- CSV files in the archive use spreadsheet-formula escaping for cells that begin with `=`, `+`, `-`, or `@`
 
 ### `/admin/command-permissions`
 
@@ -262,6 +452,19 @@ Notes:
 - Global Reddit polling interval dropdown (default every 30 minutes)
 - Feed list shows enabled state, last checked time, last posted time, and last error
 - New subscriptions baseline existing posts first, then only publish newer Reddit submissions
+
+### `/admin/reddit-auto-responds`
+
+- Scoped to the selected server
+- Manage keyword-triggered auto-responder comment rules (web-GUI-only, no Discord commands)
+- Add, edit, toggle enable/disable, and delete rules per selected server
+- Each rule defines a subreddit, a regex keyword pattern, and a response template
+- Response template supports variable substitution: `{title}`, `{author}`, `{subreddit}`, `{post_id}`, `{post_link}`
+- Runtime status shown per rule: last matched post, last reply timestamp, last error
+- Status bar indicates whether Reddit OAuth credentials are configured and auto-reply is enabled
+- Maximum 5 replies per rule per polling cycle (`REDDIT_AUTO_REPLY_MAX_REPLIES_PER_RUN`)
+- Rate limiting and auth-error auto-disable are handled automatically
+- OAuth credentials (`REDDIT_CLIENT_ID`, `REDDIT_CLIENT_SECRET`, `REDDIT_USERNAME`, `REDDIT_PASSWORD`) are masked as sensitive in the web GUI
 
 ### `/admin/youtube`
 
@@ -286,6 +489,75 @@ Notes:
 - Stores the last seen program snapshot per guild/channel so only changes are announced
 - Best-effort public-page monitoring: if GL.iNet changes the page structure, the watcher may need adjustment
 
+### `/admin/discourse` (Admin-only)
+
+- Scoped to the selected server
+- Configure Discourse forum integration per guild
+- **Integration State** — `Enabled` or `Disabled` (per-guild; no global fallback — each guild must explicitly choose)
+- Settings:
+  - Forum Base URL
+  - API Key (stored encrypted; clear checkbox to remove)
+  - API Username
+  - Profile Name
+  - Request Timeout (dropdown: 5–60 seconds)
+  - Enabled Features (multi-select: Forum Search, Topic Lookups, Category Browsing, Create Topics, Reply To Topics)
+- Save applies to the selected guild only
+
+### `/admin/discourse/viewer` (Read-only for all users)
+
+- Scoped to the selected server
+- Read-only viewer showing live Discourse forum data
+- Sections:
+  1. **Integration Settings** — displays effective configuration (base URL, API username status, profile, timeout, state, features)
+  2. **Bot Commands** — lists available Discord commands
+  3. **Categories** — live list of forum categories (auto-refreshes)
+  4. **Recent Topics** — live list of recent forum topics (auto-refreshes)
+  5. **Search** — search box for querying the forum
+- All users can view; only admins can navigate to `/admin/discourse` to edit settings
+- API endpoints: `/admin/discourse/viewer/api/categories` and `/admin/discourse/viewer/api/topics`
+- Search page: `/admin/discourse/viewer/search?q=...`
+
+### `/admin/uptime-kuma/proxy/<path>` (Admin-only)
+
+- Reverse proxy to the full Uptime Kuma web UI
+- Requires `UPTIME_KUMA_ADMIN_ENABLED=true` and `UPTIME_STATUS_INSTANCE_URL` to be set
+- Only admin users can access — non-admins receive HTTP 403
+- Forwards cookies, headers, and rewrites `Location` headers to maintain proxy-relative URLs
+- TLS verification respects the `UPTIME_STATUS_VERIFY_TLS` setting
+- Enable/disable via the checkbox in `/admin/settings`
+
+### `/admin/freshdesk/viewer` (Read-only for all users)
+
+- Read-only Freshdesk ticket viewer for GL.iNet support tickets
+- Sections:
+  1. **Integration Settings** — displays Freshdesk helpdesk URL, API key status, timeout
+  2. **Search** — search box for querying Freshdesk tickets
+  3. **Solution Categories** — live list of KB categories (auto-refreshes)
+  4. **Available Actions** — lists Discord `/freshdesk-*` commands
+- Uses global environment configuration (not per-guild):
+  - `FRESHDESK_BASE_URL`
+  - `FRESHDESK_API_KEY` (sensitive — masked in UI/logs)
+  - `FRESHDESK_REQUEST_TIMEOUT_SECONDS`
+- API endpoints: `/admin/freshdesk/viewer/api/categories`
+- Search page: `/admin/freshdesk/viewer/search?q=...`
+- Ticket detail: `/admin/freshdesk/viewer/ticket/<id>`
+- All users can view; only Admins can configure via `/admin/settings`
+
+### `/admin/guild-settings`
+
+- Scoped to the selected server
+- Per-guild overrides for:
+  - bot log channel
+  - moderation log channel
+  - firmware notify channel
+  - firmware monitor enabled/disabled
+  - Reddit feed monitor enabled/disabled
+  - YouTube notifications enabled/disabled
+  - LinkedIn notifications enabled/disabled
+  - beta program notifications enabled/disabled
+  - **Discourse integration enabled/disabled** (per-guild, no global fallback)
+  - **Discourse base URL, API key, API username, profile name, timeout, features**
+
 ### `/admin/documentation`
 
 - Built-in documentation page inside the web GUI
@@ -308,6 +580,15 @@ Notes:
 - CSV upload and target-role selection
 - Assignment execution with timeout protections
 - Structured results with unmatched/ambiguous/failure sections
+
+### `/admin/ticket-settings`
+
+- Scoped to the selected server
+- Ticket role-tier editor with multi-select Discord roles
+- Four configurable tiers: `search`, `create`, `reassign`, `admin`
+- Effective role IDs shown per tier
+- Save persists `ticket_role_map_json` into `guild_settings`
+- Ticket features are disabled until at least one tier has at least one role assigned
 
 ### `/admin/users`
 
@@ -339,6 +620,7 @@ Scope notes:
   - `/admin/member-activity`
   - `/admin/command-permissions`
   - `/admin/reddit-feeds`
+  - `/admin/reddit-auto-responds`
   - `/admin/youtube`
   - `/admin/linkedin`
   - `/admin/tag-responses`
@@ -425,9 +707,24 @@ If behind proxy, ensure forwarded headers include:
 - `UPTIME_STATUS_ENABLED`
 - `UPTIME_STATUS_PAGE_URL`
 - `UPTIME_STATUS_TIMEOUT_SECONDS`
+- `SERVICE_MONITOR_ENABLED`
+- `SERVICE_MONITOR_DEFAULT_CHANNEL_ID`
+- `SERVICE_MONITOR_CHECK_SCHEDULE`
+- `SERVICE_MONITOR_REQUEST_TIMEOUT_SECONDS`
+- `SERVICE_MONITOR_TARGETS_JSON`
+
+Use `SERVICE_MONITOR_TARGETS_JSON` to monitor external websites or APIs for outages. The bot will establish a baseline on first successful check, then post only when a target changes from up to down or from down to up.
+
+The preferred UI for editing those entries is `/admin/service-monitors`, which writes the same backing environment values for you.
+
+- `UPTIME_STATUS_NOTIFY_ENABLED`
+- `UPTIME_STATUS_NOTIFY_CHANNEL_ID`
+- `UPTIME_STATUS_CHECK_SCHEDULE`
+
+If `UPTIME_STATUS_ENABLED` is on, the bot can also poll a public Uptime Kuma status page on a schedule and post only when one or more Kuma monitors go down or recover.
 
 ## Related Pages
 
-- [Reverse Proxy Web GUI](Reverse-Proxy-Web-GUI)
-- [Environment Variables](Environment-Variables)
-- [Security Hardening](Security-Hardening)
+- [Reverse Proxy Web GUI](Reverse-Proxy-Web-GUI.md)
+- [Environment Variables](Environment-Variables.md)
+- [Security Hardening](Security-Hardening.md)
